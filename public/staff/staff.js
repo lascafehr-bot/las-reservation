@@ -49,7 +49,9 @@
     try { data = await res.json(); } catch { /* empty body */ }
     if (res.status === 401 && path !== "login") {
       showLogin();
-      throw new Error("انتهت الجلسة، سجّل الدخول من جديد");
+      const err = new Error("انتهت الجلسة، سجّل الدخول من جديد");
+      err.auth = true;
+      throw err;
     }
     if (!res.ok) throw new Error(data.error || "تعذّر تنفيذ الطلب");
     return data;
@@ -147,6 +149,7 @@
   async function start() {
     $("#login").hidden = true;
     $("#app").hidden = false;
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     await loadState(true);
     setView(S.view);
     clearInterval(S.pollTimer);
@@ -766,12 +769,18 @@
 
   /* ---------------- boot ---------------- */
 
-  (async () => {
+  // Only a real "not signed in" answer shows the login screen. A dropped connection
+  // (iPad Wi-Fi hiccup) keeps the session and simply retries.
+  async function boot() {
     try {
       await api("me");
+      $("#offline").hidden = true;
       await start();
-    } catch {
-      showLogin();
+    } catch (e) {
+      if (e.auth) return showLogin();
+      $("#offline").hidden = false;
+      setTimeout(boot, 4000);
     }
-  })();
+  }
+  boot();
 })();

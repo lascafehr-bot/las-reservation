@@ -2,7 +2,9 @@ import { nowSec } from "./core.js";
 
 const enc = new TextEncoder();
 const COOKIE = "las_staff";
-export const SESSION_TTL = 60 * 60 * 24 * 14; // 14 days
+// One year (browsers cap cookies at ~400 days). The cookie is renewed while the app is used,
+// so a staff iPad stays signed in for as long as it is used at least once a year.
+export const SESSION_TTL = 60 * 60 * 24 * 365;
 
 const key = (secret) =>
   crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
@@ -37,15 +39,20 @@ export async function sessionCookie(env) {
 
 export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 
-export async function isStaff(request, env) {
-  if (!authConfigured(env)) return false;
+// Returns the session expiry (unix seconds) when the cookie is valid, otherwise 0.
+export async function sessionExp(request, env) {
+  if (!authConfigured(env)) return 0;
   const match = (request.headers.get("Cookie") || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  if (!match) return false;
+  if (!match) return 0;
   const [exp, sig] = match[1].split(".");
-  if (!exp || !sig || Number(exp) < nowSec()) return false;
+  if (!exp || !sig || Number(exp) < nowSec()) return 0;
   try {
-    return await crypto.subtle.verify("HMAC", await key(env.SESSION_SECRET), fromB64u(sig), enc.encode(`staff.${exp}`));
+    const ok = await crypto.subtle.verify("HMAC", await key(env.SESSION_SECRET), fromB64u(sig), enc.encode(`staff.${exp}`));
+    return ok ? Number(exp) : 0;
   } catch {
-    return false;
+    return 0;
   }
 }
+
+// Renew the cookie at most once a day.
+export const needsRefresh = (exp) => exp - nowSec() < SESSION_TTL - 86400;

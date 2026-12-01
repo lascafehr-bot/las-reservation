@@ -9,7 +9,7 @@ import {
   rateAllowed, rateRecord, normalizePhone, cleanName, parseGuests, PARTIES, PREFERENCES,
 } from "../_lib/core.js";
 import { getSettings, validateSettings } from "../_lib/settings.js";
-import { authConfigured, pinMatches, sessionCookie, clearCookie, isStaff } from "../_lib/auth.js";
+import { authConfigured, pinMatches, sessionCookie, clearCookie, sessionExp, needsRefresh } from "../_lib/auth.js";
 
 const TZ_OFFSET = 3 * 3600; // Asia/Riyadh (UTC+3, no DST)
 const DAY = 86400;
@@ -160,7 +160,16 @@ async function staffRoute(request, env, path) {
   if (a === "logout" && m === "POST") {
     return json({ ok: true }, 200, { "set-cookie": clearCookie() });
   }
-  if (!(await isStaff(request, env))) throw new HttpError(401, "يرجى تسجيل الدخول");
+  const exp = await sessionExp(request, env);
+  if (!exp) throw new HttpError(401, "يرجى تسجيل الدخول");
+  const res = await staffAuthed(request, DB, path);
+  if (needsRefresh(exp)) res.headers.append("set-cookie", await sessionCookie(env));
+  return res;
+}
+
+async function staffAuthed(request, DB, path) {
+  const m = request.method;
+  const [a, b, c] = path;
 
   if (a === "me" && m === "GET") return json({ ok: true });
   if (a === "state" && m === "GET") return staffState(DB);
