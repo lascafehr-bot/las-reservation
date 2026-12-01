@@ -1,0 +1,13 @@
+{
+  "name": "لاس كافيه - لوحة الموظفين",
+  "short_name": "لاس",
+  "start_url": "/staff/",
+  "scope": "/staff/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F8F4EC",
+  "theme_color": "#3D4864",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [{ "src": "/media/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

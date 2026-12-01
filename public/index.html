@@ -51,9 +51,12 @@
         <p class="eyebrow">LAS CAFE</p>
         <h2>احجز طاولة <span>| Book a Table</span></h2>
         <p class="stage-lead">أدخل بياناتك وسنجهّز طاولتك. الحجز لخمسة أشخاص كحد أقصى.</p>
+        <p class="queue-note" id="queueNote" hidden></p>
+        <p class="paused" id="paused" hidden>الحجز متوقف مؤقتاً. نعتذر عن ذلك، يرجى المحاولة لاحقاً.</p>
       </header>
 
       <form id="bookingForm" class="form" novalidate>
+        <input class="hp" type="text" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
         <div class="field">
           <label for="customer_name">
             <span class="ar">الإسم</span>
@@ -94,7 +97,7 @@
           </legend>
           <div class="choice-grid choice-grid-2">
             <label class="choice">
-              <input type="radio" name="boys_or_families" value="عوائل" required />
+              <input type="radio" name="boys_or_families" value="families" required />
               <span class="choice-card">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="2.4" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="8.5" r="2.1" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 18.5c.4-3 2.2-4.7 4.7-4.7s4.2 1.6 4.6 4.4M13.2 13.9c1.9-.2 3.7 1.2 4.3 4.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                 <strong>عوائل</strong>
@@ -102,7 +105,7 @@
               </span>
             </label>
             <label class="choice">
-              <input type="radio" name="boys_or_families" value="شباب" required />
+              <input type="radio" name="boys_or_families" value="guys" required />
               <span class="choice-card">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="2.6" stroke="currentColor" stroke-width="1.5"/><path d="M6.8 18.5c.6-3.4 2.6-5.2 5.2-5.2s4.6 1.8 5.2 5.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                 <strong>شباب</strong>
@@ -120,7 +123,7 @@
           </legend>
           <div class="choice-grid choice-grid-3">
             <label class="choice">
-              <input type="radio" name="internal_or_external" value="داخل المقهى" required />
+              <input type="radio" name="internal_or_external" value="inside" required />
               <span class="choice-card">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 10.5 12 5l7.5 5.5V19a1 1 0 0 1-1 1h-4.2v-5.2H9.7V20H5.5a1 1 0 0 1-1-1v-8.5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
                 <strong>داخل المقهى</strong>
@@ -128,7 +131,7 @@
               </span>
             </label>
             <label class="choice">
-              <input type="radio" name="internal_or_external" value="خارج المقهى" required />
+              <input type="radio" name="internal_or_external" value="outside" required />
               <span class="choice-card">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.5"/><path d="M12 4.5v1.6M12 17.9v1.6M4.5 12h1.6M17.9 12h1.6M6.4 6.4l1.1 1.1M16.5 16.5l1.1 1.1M17.6 6.4l-1.1 1.1M7.5 16.5l-1.1 1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                 <strong>خارج المقهى</strong>
@@ -136,7 +139,7 @@
               </span>
             </label>
             <label class="choice">
-              <input type="radio" name="internal_or_external" value="أي مكان" required />
+              <input type="radio" name="internal_or_external" value="any" required />
               <span class="choice-card">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21s6.2-5.2 6.2-10.2A6.2 6.2 0 0 0 12 4.6a6.2 6.2 0 0 0-6.2 6.2C5.8 15.8 12 21 12 21z" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="10.8" r="2.1" stroke="currentColor" stroke-width="1.5"/></svg>
                 <strong>أي مكان</strong>
@@ -154,21 +157,26 @@
         </label>
         <p class="error" data-error-for="flexCheckDefault"></p>
         <p class="hint">يُمنع إدخال أو تناول أي طلبات أو مأكولات من خارج الكافيه.</p>
+        <p class="hint">سنتواصل معك على رقمك عبر واتساب عند اقتراب انتهاء وقت الجلسة.</p>
+        <p class="error form-error" id="formError" role="alert"></p>
 
         <button type="submit" class="submit" id="submitBtn">
           <span>احجز الآن | Book Now</span>
         </button>
       </form>
 
-      <section class="success" id="success" hidden>
-        <div class="success-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="22" stroke="currentColor" stroke-width="1.5"/><path d="M14 24.5 21 31.5 34 17.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </div>
-        <p class="eyebrow">LAS CAFE</p>
-        <h2>تم استلام حجزك</h2>
-        <p class="success-lead">Your table request is confirmed. kindly arrive on time — seating is 60 minutes.</p>
+      <section class="success" id="success" hidden aria-live="polite">
+        <div class="status-card" id="statusCard"></div>
         <article class="ticket" id="ticket"></article>
-        <button type="button" class="ghost" id="newBooking">حجز جديد | New Booking</button>
+        <ul class="rules">
+          <li>مدة الجلسة <b id="rulesMinutes">60</b> دقيقة، حتى نستطيع خدمة ضيوف آخرين.</li>
+          <li>يُمنع إدخال أو تناول أي طلبات أو مأكولات من خارج الكافيه.</li>
+          <li>أبقِ هذه الصفحة مفتوحة لتصلك التحديثات.</li>
+        </ul>
+        <div class="success-actions">
+          <button type="button" class="ghost" id="cancelBooking" hidden>إلغاء الحجز | Cancel</button>
+          <button type="button" class="ghost" id="newBooking" hidden>حجز جديد | New Booking</button>
+        </div>
       </section>
 
       <p class="stamp" id="lastUpdated"></p>

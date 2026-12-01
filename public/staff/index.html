@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#3d4864" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="لاس" />
+  <title>لوحة الموظفين | LAS CAFE</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="../media/favicon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="../media/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="staff.css" />
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="loginForm" class="login-card" autocomplete="off">
+      <img class="login-logo" src="../media/las-logo.png" alt="LAS CAFE" />
+      <h1>لوحة الموظفين</h1>
+      <p>أدخل الرقم السري للدخول</p>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="الرقم السري" />
+      <p id="loginError" class="login-error" role="alert"></p>
+      <button type="submit" class="btn btn-primary btn-xl">دخول</button>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img src="../media/las-logo.png" alt="LAS CAFE" />
+        <span>لوحة الموظفين</span>
+      </div>
+      <nav class="tabs" aria-label="الأقسام">
+        <button class="tab is-active" data-action="nav" data-view="board">الطاولات</button>
+        <button class="tab" data-action="nav" data-view="bookings">الحجوزات</button>
+        <button class="tab" data-action="nav" data-view="reports">التقارير</button>
+        <button class="tab" data-action="nav" data-view="settings">الإعدادات</button>
+      </nav>
+      <div class="topbar-tools">
+        <button id="acceptBtn" class="chip chip-btn" data-action="toggle-accepting" aria-live="polite"></button>
+        <button id="soundBtn" class="chip chip-btn" data-action="toggle-sound"></button>
+        <span id="clock" class="clock" dir="ltr"></span>
+      </div>
+    </header>
+
+    <main class="main">
+      <section id="view-board" class="view">
+        <div class="board">
+          <aside class="queue" aria-label="قائمة الانتظار">
+            <div class="queue-head">
+              <h2>قائمة الانتظار <span id="waitCount" class="count">0</span></h2>
+              <button class="btn btn-secondary" data-action="walkin">+ إضافة زبون</button>
+            </div>
+            <div id="queueList" class="queue-list"></div>
+          </aside>
+          <section class="floor" aria-label="الطاولات">
+            <div class="floor-head">
+              <div id="summary" class="summary"></div>
+              <div class="legend" aria-hidden="true">
+                <span><i class="dot dot-free"></i>شاغرة</span>
+                <span><i class="dot dot-busy"></i>مشغولة</span>
+                <span><i class="dot dot-warn"></i>قرب الانتهاء</span>
+                <span><i class="dot dot-over"></i>انتهى الوقت</span>
+              </div>
+            </div>
+            <div id="banner" class="banner" hidden></div>
+            <div id="tablesGrid" class="tables-grid"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-bookings" class="view" hidden>
+        <div class="toolbar">
+          <div class="seg" id="rangeSeg" role="group" aria-label="الفترة">
+            <button data-action="range" data-value="today" class="is-active">اليوم</button>
+            <button data-action="range" data-value="7d">7 أيام</button>
+            <button data-action="range" data-value="30d">30 يوماً</button>
+            <button data-action="range" data-value="all">الكل</button>
+          </div>
+          <div class="seg" id="statusSeg" role="group" aria-label="الحالة">
+            <button data-action="status" data-value="" class="is-active">الكل</button>
+            <button data-action="status" data-value="waiting">ينتظر</button>
+            <button data-action="status" data-value="seated">يجلس</button>
+            <button data-action="status" data-value="finished">انتهى</button>
+            <button data-action="status" data-value="cancelled">ملغي</button>
+          </div>
+          <input id="searchInput" class="search" type="search" placeholder="بحث بالاسم أو الجوال" aria-label="بحث" />
+          <button class="btn btn-secondary" data-action="export">تصدير CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>#</th><th>الاسم</th><th>الجوال</th><th>العدد</th><th>النوع</th><th>الموقع</th>
+                <th>الحالة</th><th>الطاولة</th><th>التسجيل</th><th>الانتظار</th><th>الجلوس</th>
+              </tr>
+            </thead>
+            <tbody id="bookingsBody"></tbody>
+          </table>
+          <p id="bookingsEmpty" class="empty" hidden>لا توجد حجوزات لهذه الفترة.</p>
+        </div>
+      </section>
+
+      <section id="view-reports" class="view" hidden>
+        <div class="toolbar">
+          <div class="seg" id="daysSeg" role="group" aria-label="الفترة">
+            <button data-action="days" data-value="1">اليوم</button>
+            <button data-action="days" data-value="7" class="is-active">7 أيام</button>
+            <button data-action="days" data-value="30">30 يوماً</button>
+            <button data-action="days" data-value="90">90 يوماً</button>
+          </div>
+        </div>
+        <div id="reportBody" class="report"></div>
+      </section>
+
+      <section id="view-settings" class="view" hidden>
+        <div id="settingsBody" class="settings"></div>
+      </section>
+    </main>
+
+    <div id="sheet" class="sheet" hidden>
+      <div class="sheet-backdrop" data-action="close-sheet"></div>
+      <div class="sheet-panel" role="dialog" aria-modal="true" id="sheetPanel"></div>
+    </div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+  </div>
+
+  <script src="staff.js"></script>
+</body>
+</html>

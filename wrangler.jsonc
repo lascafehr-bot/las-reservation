@@ -1,8 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "las-reservation",
+  "name": "las-booking",
   "compatibility_date": "2026-11-01",
-  "assets": {
-    "directory": "./public"
-  }
+  "pages_build_output_dir": "./public",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "las-reservation-db",
+      "database_id": "1b3e51db-64b9-45df-8e33-29e2e11dfcc0",
+      "migrations_dir": "migrations"
+    }
+  ]
 }

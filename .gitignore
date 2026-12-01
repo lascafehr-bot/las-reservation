@@ -5,3 +5,5 @@ publish/
 .DS_Store
 Thumbs.db
 .wrangler/
+.dev.vars
+.staff-pin.txt
