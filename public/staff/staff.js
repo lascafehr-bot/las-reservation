@@ -36,6 +36,8 @@
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   };
   const mins = (sec) => Math.max(0, Math.floor(sec / 60));
+  const tname = (t) => (t.label ? t.label : `طاولة ${t.number}`);
+  const tshort = (t) => t.label || t.number;
 
   async function api(path, { method = "GET", body } = {}) {
     const res = await fetch(`/api/staff/${path}`, {
@@ -226,7 +228,16 @@
 
     // tables
     const picking = Boolean(S.selected || S.move);
-    $("#tablesGrid").innerHTML = d.tables.map((t) => tableCard(t, picking)).join("");
+    const zone = (loc, title) => {
+      const list = d.tables.filter((t) => t.location === loc);
+      if (!list.length) return "";
+      const free = list.filter((t) => !t.booking).length;
+      return `<section class="zone zone-${loc}">
+        <h3 class="zone-title"><span>${title}</span><small>${free} شاغرة من ${list.length}</small></h3>
+        <div class="tables-grid">${list.map((t) => tableCard(t, picking)).join("")}</div>
+      </section>`;
+    };
+    $("#tablesGrid").innerHTML = zone("inside", "داخل المقهى") + zone("outside", "خارج المقهى");
   }
 
   const bookingOnTables = (id) => (S.data?.tables.find((t) => t.booking && t.booking.id === id) || {}).booking;
@@ -255,15 +266,15 @@
     const loc = t.location === "inside" ? "داخل" : "خارج";
     if (!t.booking) {
       return `
-        <button class="tbl free ${picking ? "pickable" : ""}" data-action="table" data-id="${t.id}" aria-label="طاولة ${t.number} شاغرة">
-          <div class="tbl-top"><span class="tbl-num">${t.number}</span><span class="tbl-loc">${loc}</span></div>
+        <button class="tbl free ${picking ? "pickable" : ""}" data-action="table" data-id="${t.id}" aria-label="${esc(tname(t))} شاغرة">
+          <div class="tbl-top"><span class="tbl-num ${String(tshort(t)).length > 3 ? "long" : ""}">${esc(tshort(t))}</span><span class="tbl-loc">${loc}</span></div>
           <div class="tbl-state">${picking ? "اضغط هنا للإجلاس" : "شاغرة"}</div>
         </button>`;
     }
     const b = t.booking;
     return `
-      <button class="tbl busy" data-action="table" data-id="${t.id}" data-booking="${b.id}" data-seated="${b.seated_at}" aria-label="طاولة ${t.number} مشغولة">
-        <div class="tbl-top"><span class="tbl-num">${t.number}</span><span class="tbl-loc">${loc}</span></div>
+      <button class="tbl busy" data-action="table" data-id="${t.id}" data-booking="${b.id}" data-seated="${b.seated_at}" aria-label="${esc(tname(t))} مشغولة" data-name="${esc(tname(t))}">
+        <div class="tbl-top"><span class="tbl-num ${String(tshort(t)).length > 3 ? "long" : ""}">${esc(tshort(t))}</span><span class="tbl-loc">${loc}</span></div>
         <div class="tbl-name">${esc(b.name)}</div>
         <div class="tbl-meta">${b.guests} ${b.guests === 1 ? "شخص" : "أشخاص"} · ${PARTY[b.party] || ""} · منذ ${hm(b.seated_at)}</div>
         <div class="tbl-timer" data-timer>--:--</div>
@@ -304,7 +315,7 @@
       const seen = S.stageSeen.get(id) ?? "ok";
       if (RANK[stage] > RANK[seen]) {
         S.stageSeen.set(id, stage);
-        const label = `طاولة ${card.querySelector(".tbl-num").textContent}`;
+        const label = card.dataset.name;
         if (stage === "warn") { alertTone(1); toast(`${label}: باقي ${warnMin} دقائق`, { ms: 6000 }); }
         if (stage === "over") { alertTone(3); toast(`${label}: انتهى وقت الجلسة`, { kind: "error", ms: 8000 }); }
       }
@@ -352,7 +363,7 @@
     const wa = waLink(b, remaining);
     openSheet(
       "table",
-      `${sheetHead(`طاولة ${t.number}`, loc)}
+      `${sheetHead(esc(tname(t)), loc)}
        <div class="sheet-timer" id="sheetTimer"><div class="t">--:--</div><div class="s"></div></div>
        <div class="info-grid">
          <div class="info"><small>الاسم</small><b>${esc(b.name)}</b></div>
@@ -390,7 +401,7 @@
     const list = S.data.waiting;
     openSheet(
       "pick",
-      `${sheetHead(`إجلاس على طاولة ${table.number}`, table.location === "inside" ? "داخل المقهى" : "خارج المقهى")}
+      `${sheetHead(`إجلاس على ${esc(tname(table))}`, table.location === "inside" ? "داخل المقهى" : "خارج المقهى")}
        ${list.length
          ? `<div class="pick-list">${list
              .map(
@@ -412,7 +423,7 @@
     const t = tableId ? S.data.tables.find((x) => x.id === Number(tableId)) : null;
     openSheet(
       "walkin",
-      `${sheetHead(t ? `زبون جديد على طاولة ${t.number}` : "إضافة زبون للانتظار", "للزبائن الذين لم يحجزوا من الموقع")}
+      `${sheetHead(t ? `زبون جديد على ${esc(tname(t))}` : "إضافة زبون للانتظار", "للزبائن الذين لم يحجزوا من الموقع")}
        <form id="walkinForm" class="form-grid" data-table="${t ? t.id : ""}" autocomplete="off">
          <div class="field"><label for="wf-name">الاسم</label><input id="wf-name" type="text" maxlength="40" required /></div>
          <div class="field"><label for="wf-phone">الجوال (اختياري)</label><input id="wf-phone" type="tel" inputmode="numeric" placeholder="05xxxxxxxx" /><small>بدون رقم لا يمكن إرسال تنبيه واتساب.</small></div>
@@ -535,7 +546,7 @@
       if (t.booking) return toast("هذه الطاولة مشغولة، اختر طاولة شاغرة", { kind: "error" });
       const bid = S.move;
       S.move = null;
-      return act(() => api(`bookings/${bid}/move`, { method: "POST", body: { table_id: t.id } }), `تم النقل إلى طاولة ${t.number}`);
+      return act(() => api(`bookings/${bid}/move`, { method: "POST", body: { table_id: t.id } }), `تم النقل إلى ${tname(t)}`);
     }
     if (t.booking) return tableSheet(t);
     if (S.selected) {
@@ -544,7 +555,7 @@
       S.selected = null;
       return act(
         () => api(`bookings/${bid}/seat`, { method: "POST", body: { table_id: t.id } }).then(() =>
-          toast(`تم إجلاس ${w ? w.name : ""} على طاولة ${t.number}`, {
+          toast(`تم إجلاس ${w ? w.name : ""} على ${tname(t)}`, {
             kind: "ok",
             ms: 8000,
             action: { label: "تراجع", run: () => act(() => api(`bookings/${bid}/unseat`, { method: "POST" })) },
@@ -589,6 +600,7 @@
     if (view === "board") renderBoard();
     if (view === "bookings") loadBookings();
     if (view === "reports") loadReports();
+    if (view === "customers") loadCustomers();
     if (view === "settings") loadSettings();
   }
 
@@ -624,7 +636,7 @@
             <td>${PARTY[b.party] || ""}</td>
             <td>${PLACE[b.preference] || ""}</td>
             <td><span class="badge badge-${b.status}">${STATUS[b.status]}</span></td>
-            <td class="num">${b.table_number ?? "-"}</td>
+            <td class="num">${esc(b.table_label ?? b.table_number ?? "-")}</td>
             <td class="num" dir="ltr">${dayFmt.format(new Date(b.created_at * 1000))} ${hm(b.created_at)}</td>
             <td class="num" dir="ltr">${wait}</td>
             <td class="num" dir="ltr">${stay}</td>
@@ -731,6 +743,7 @@
             .map(
               (t) => `<div class="tbl-row ${t.active ? "" : "is-hidden"}">
                 <span class="n">طاولة ${t.number}</span>
+                <input class="label-input" type="text" maxlength="12" value="${esc(t.label || "")}" placeholder="اسم اختياري" data-id="${t.id}" aria-label="اسم الطاولة ${t.number}" />
                 <div class="seg"><button data-action="tbl-loc" data-id="${t.id}" data-value="inside" class="${t.location === "inside" ? "is-active" : ""}">داخل</button><button data-action="tbl-loc" data-id="${t.id}" data-value="outside" class="${t.location === "outside" ? "is-active" : ""}">خارج</button></div>
                 <div class="seg"><button data-action="tbl-active" data-id="${t.id}" data-value="1" class="${t.active ? "is-active" : ""}">ظاهرة</button><button data-action="tbl-active" data-id="${t.id}" data-value="0" class="${t.active ? "" : "is-active"}">مخفية</button></div>
                 ${t.occupied ? `<span class="tag">مشغولة الآن</span>` : ""}
@@ -764,6 +777,42 @@
       await loadState(true);
     } catch (e) {
       msg.textContent = e.message;
+    }
+  }
+
+  document.addEventListener("change", (e) => {
+    const inp = e.target.closest(".label-input");
+    if (!inp) return;
+    act(() => api(`tables/${inp.dataset.id}`, { method: "PATCH", body: { label: inp.value } }), "تم حفظ اسم الطاولة");
+  });
+
+  /* ---- customers ---- */
+
+  let custTimer;
+  $("#custSearch").addEventListener("input", () => {
+    clearTimeout(custTimer);
+    custTimer = setTimeout(loadCustomers, 300);
+  });
+
+  async function loadCustomers() {
+    try {
+      const d = await api(`customers?q=${encodeURIComponent($("#custSearch").value.trim())}`);
+      $("#custEmpty").hidden = d.customers.length > 0;
+      $("#customersBody").innerHTML = d.customers
+        .map(
+          (c) => `<tr>
+            <td><b>${esc(c.name)}</b></td>
+            <td><a href="tel:${esc(c.phone)}" dir="ltr">${esc(c.phone)}</a></td>
+            <td class="num">${c.total}</td>
+            <td class="num">${c.visits}</td>
+            <td class="num">${c.cancelled}</td>
+            <td class="num">${c.over_limit ? `<span class="badge badge-cancelled">${c.over_limit}</span>` : 0}</td>
+            <td class="num" dir="ltr">${dayFmt.format(new Date(c.last_at * 1000))} ${hm(c.last_at)}</td>
+          </tr>`
+        )
+        .join("");
+    } catch (e) {
+      toast(e.message, { kind: "error" });
     }
   }
 

@@ -52,7 +52,7 @@ async function publicInfo(DB) {
 
 const ticketRow = (DB, token) =>
   DB.prepare(
-    `SELECT b.*, t.number AS table_number, t.location AS table_location
+    `SELECT b.*, t.number AS table_number, t.label AS table_label, t.location AS table_location
        FROM bookings b LEFT JOIN cafe_tables t ON t.id = b.table_id
       WHERE b.token = ?`
   ).bind(token).first();
@@ -75,6 +75,7 @@ async function ticketView(DB, row, s) {
     ahead,
     position: ahead + 1,
     table_number: row.status === "seated" ? row.table_number : null,
+    table_label: row.status === "seated" ? row.table_label : null,
     table_location: row.status === "seated" ? row.table_location : null,
     created_at: row.created_at,
     seated_at: row.seated_at,
@@ -174,6 +175,7 @@ async function staffAuthed(request, DB, path) {
   if (a === "me" && m === "GET") return json({ ok: true });
   if (a === "state" && m === "GET") return staffState(DB);
   if (a === "reports" && m === "GET") return reports(DB, new URL(request.url));
+  if (a === "customers" && m === "GET") return customers(DB, new URL(request.url));
 
   if (a === "bookings") {
     if (!b && m === "GET") return listBookings(DB, new URL(request.url));
@@ -216,7 +218,7 @@ async function staffState(DB) {
   const [s, tables, waiting] = await Promise.all([
     getSettings(DB),
     DB.prepare(
-      `SELECT t.id, t.number, t.location,
+      `SELECT t.id, t.number, t.label, t.location,
               b.id AS booking_id, b.name, b.phone, b.guests, b.party, b.preference, b.seated_at, b.reminder_at
          FROM cafe_tables t
          LEFT JOIN bookings b ON b.table_id = t.id AND b.status = 'seated'
@@ -239,6 +241,7 @@ async function staffState(DB) {
     tables: tables.results.map((t) => ({
       id: t.id,
       number: t.number,
+      label: t.label,
       location: t.location,
       booking: t.booking_id
         ? {
@@ -273,7 +276,7 @@ async function listBookings(DB, url) {
   }
   const rows = await DB.prepare(
     `SELECT b.id, b.name, b.phone, b.guests, b.party, b.preference, b.status, b.source,
-            b.created_at, b.seated_at, b.finished_at, b.cancelled_at, t.number AS table_number
+            b.created_at, b.seated_at, b.finished_at, b.cancelled_at, t.number AS table_number, t.label AS table_label
        FROM bookings b LEFT JOIN cafe_tables t ON t.id = b.table_id
       WHERE ${where.join(" AND ")} ORDER BY b.created_at DESC, b.id DESC LIMIT 500`
   ).bind(...args).all();
@@ -361,7 +364,7 @@ const TABLE_LOCATIONS = ["inside", "outside"];
 
 async function listTables(DB) {
   const rows = await DB.prepare(
-    `SELECT t.id, t.number, t.location, t.active,
+    `SELECT t.id, t.number, t.label, t.location, t.active,
             EXISTS (SELECT 1 FROM bookings b WHERE b.table_id = t.id AND b.status = 'seated') AS occupied
        FROM cafe_tables t ORDER BY t.number`
   ).all();
@@ -399,6 +402,12 @@ async function updateTable(request, DB, id) {
     sets.push("active = ?");
     args.push(body.active ? 1 : 0);
   }
+  if ("label" in body) {
+    const label = String(body.label ?? "").replace(/[ -<>]/g, "").replace(/s+/g, " ").trim();
+    if (label.length > 12) throw new HttpError(400, "اسم الطاولة حتى 12 حرفاً");
+    sets.push("label = ?");
+    args.push(label || null);
+  }
   if (!sets.length) throw new HttpError(400, "لا يوجد تغيير");
   await DB.prepare(`UPDATE cafe_tables SET ${sets.join(", ")} WHERE id = ?`).bind(...args, id).run();
   return json({ ok: true });
@@ -420,6 +429,31 @@ async function putSettings(request, DB) {
     )
   );
   return json(await getSettings(DB));
+}
+
+// --------------------------------------------------------------- customers
+
+async function customers(DB, url) {
+  const text = (url.searchParams.get("q") || "").trim().slice(0, 40);
+  const s = await getSettings(DB);
+  const where = ["b.phone != ''"];
+  const args = [s.session_minutes * 60];
+  if (text) {
+    where.push("(b.phone LIKE ? OR b.name LIKE ?)");
+    args.push(`%${text}%`, `%${text}%`);
+  }
+  const rows = await DB.prepare(
+    `SELECT b.phone,
+            (SELECT x.name FROM bookings x WHERE x.phone = b.phone ORDER BY x.created_at DESC, x.id DESC LIMIT 1) AS name,
+            COUNT(*) AS total,
+            COALESCE(SUM(b.status = 'finished'), 0) AS visits,
+            COALESCE(SUM(b.status = 'cancelled'), 0) AS cancelled,
+            COALESCE(SUM(CASE WHEN b.status = 'finished' AND b.seated_at IS NOT NULL AND b.finished_at - b.seated_at > ? THEN 1 ELSE 0 END), 0) AS over_limit,
+            MAX(b.created_at) AS last_at
+       FROM bookings b WHERE ${where.join(" AND ")}
+      GROUP BY b.phone ORDER BY last_at DESC LIMIT 300`
+  ).bind(...args).all();
+  return json({ now: nowSec(), customers: rows.results });
 }
 
 // ----------------------------------------------------------------- reports

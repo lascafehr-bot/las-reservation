@@ -47,6 +47,7 @@
       <nav class="tabs" aria-label="الأقسام">
         <button class="tab is-active" data-action="nav" data-view="board">الطاولات</button>
         <button class="tab" data-action="nav" data-view="bookings">الحجوزات</button>
+        <button class="tab" data-action="nav" data-view="customers">العملاء</button>
         <button class="tab" data-action="nav" data-view="reports">التقارير</button>
         <button class="tab" data-action="nav" data-view="settings">الإعدادات</button>
       </nav>
@@ -78,7 +79,7 @@
               </div>
             </div>
             <div id="banner" class="banner" hidden></div>
-            <div id="tablesGrid" class="tables-grid"></div>
+            <div id="tablesGrid" class="zones"></div>
           </section>
         </div>
       </section>
@@ -112,6 +113,20 @@
             <tbody id="bookingsBody"></tbody>
           </table>
           <p id="bookingsEmpty" class="empty" hidden>لا توجد حجوزات لهذه الفترة.</p>
+        </div>
+      </section>
+
+      <section id="view-customers" class="view" hidden>
+        <div class="toolbar">
+          <input id="custSearch" class="search" type="search" placeholder="بحث بالاسم أو الجوال" aria-label="بحث" />
+          <span class="hint-text">كل عميل مرة واحدة حسب رقم جواله. تُحذف البيانات القديمة حسب مدة الحفظ في الإعدادات.</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>الاسم</th><th>الجوال</th><th>عدد الحجوزات</th><th>زيارات مكتملة</th><th>ملغية</th><th>تجاوز الوقت</th><th>آخر حجز</th></tr></thead>
+            <tbody id="customersBody"></tbody>
+          </table>
+          <p id="custEmpty" class="empty" hidden>لا يوجد عملاء بعد.</p>
         </div>
       </section>
 

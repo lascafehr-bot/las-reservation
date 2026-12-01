@@ -250,7 +250,7 @@ function renderStatus() {
     html = `
       <p class="eyebrow">LAS CAFE</p>
       <h2>${title}</h2>
-      <p class="table-no"><span>طاولة</span> <b>${escapeHtml(t.table_number)}</b>${where ? ` <em>${where}</em>` : ""}</p>
+      <p class="table-no"><span>طاولة</span> <b>${escapeHtml(t.table_label || t.table_number)}</b>${where ? ` <em>${where}</em>` : ""}</p>
       <p class="countdown" aria-live="off">${stage === "over" ? "00:00" : fmt(remaining)}</p>
       <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
       <p class="status-note">${note}</p>`;

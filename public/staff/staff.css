@@ -448,3 +448,13 @@ table.data { width: 100%; border-collapse: collapse; font-size: 0.98rem; }
   .info-grid, .actions { grid-template-columns: 1fr; }
   .topbar-brand span { display: none; }
 }
+
+/* ---------- zones, table names, customers ---------- */
+.zone + .zone { margin-top: 20px; }
+.zone-title { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; padding-inline-start: 12px; border-inline-start: 5px solid var(--navy); font-size: 1.15rem; color: var(--navy); }
+.zone-outside .zone-title { border-color: var(--taupe); color: var(--taupe-deep); }
+.zone-title small { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+.tbl-num.long { font-size: 1.55rem; line-height: 1.25; max-width: 70%; overflow-wrap: anywhere; }
+.label-input { width: 190px; min-height: 48px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; outline: none; }
+.label-input:focus { border-color: var(--taupe); box-shadow: 0 0 0 4px rgba(165, 134, 112, 0.2); }
+.hint-text { color: var(--muted); font-size: 0.88rem; }
