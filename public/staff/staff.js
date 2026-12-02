@@ -38,6 +38,8 @@
   const mins = (sec) => Math.max(0, Math.floor(sec / 60));
   const tname = (t) => (t.label ? t.label : `طاولة ${t.number}`);
   const tshort = (t) => t.label || t.number;
+  const PLACE_FULL = { inside: "داخل المقهى", outside: "خارج المقهى" };
+  const mismatch = (pref, table) => pref !== "any" && pref !== table.location;
 
   async function api(path, { method = "GET", body } = {}) {
     const res = await fetch(`/api/staff/${path}`, {
@@ -440,6 +442,21 @@
     setTimeout(() => $("#wf-name")?.focus(), 80);
   }
 
+  // Shown when a guest asked for inside/outside and the chosen table is the other one.
+  function confirmMismatch(name, pref, table, go) {
+    S.pending = go;
+    openSheet(
+      "confirm",
+      `<div class="confirm"><h3 class="warn-title">تنبيه: المكان مختلف</h3>
+        <p>${esc(name)} طلب <b>${PLACE_FULL[pref]}</b>، وهذه الطاولة <b>${PLACE_FULL[table.location]}</b>.</p>
+        <p>هل تريد المتابعة؟</p>
+        <div class="actions">
+          <button class="btn btn-primary" data-action="confirm-go">نعم، متابعة</button>
+          <button class="btn btn-ghost" data-action="close-sheet">رجوع</button>
+        </div></div>`
+    );
+  }
+
   function confirmSheet(title, text, okLabel, okAction, id) {
     openSheet(
       "confirm",
@@ -484,9 +501,22 @@
         return confirmSheet("إلغاء الحجز؟", `سيتم إلغاء حجز ${w ? w.name : ""} من الانتظار.`, "نعم، إلغاء الحجز", "do-cancel", id);
       }
       case "table": return onTable(Number(el.dataset.id));
-      case "seat-here":
+      case "seat-here": {
+        const w = S.data.waiting.find((x) => x.id === id);
+        const tb = S.data.tables.find((x) => x.id === Number(el.dataset.table));
+        const go = () => {
+          closeSheet();
+          return act(() => api(`bookings/${id}/seat`, { method: "POST", body: { table_id: Number(el.dataset.table) } }), "تم الإجلاس");
+        };
+        if (w && tb && mismatch(w.preference, tb)) return confirmMismatch(w.name, w.preference, tb, go);
+        return go();
+      }
+      case "confirm-go": {
+        const go = S.pending;
+        S.pending = null;
         closeSheet();
-        return act(() => api(`bookings/${id}/seat`, { method: "POST", body: { table_id: Number(el.dataset.table) } }), "تم الإجلاس");
+        return go && go();
+      }
       case "walkin": return walkinSheet(el.dataset.table);
       case "step": {
         const out = $("#wf-guests");
@@ -545,23 +575,32 @@
     if (S.move) {
       if (t.booking) return toast("هذه الطاولة مشغولة، اختر طاولة شاغرة", { kind: "error" });
       const bid = S.move;
-      S.move = null;
-      return act(() => api(`bookings/${bid}/move`, { method: "POST", body: { table_id: t.id } }), `تم النقل إلى ${tname(t)}`);
+      const b = bookingOnTables(bid);
+      const go = () => {
+        S.move = null;
+        return act(() => api(`bookings/${bid}/move`, { method: "POST", body: { table_id: t.id } }), `تم النقل إلى ${tname(t)}`);
+      };
+      if (b && mismatch(b.preference, t)) return confirmMismatch(b.name, b.preference, t, go);
+      return go();
     }
     if (t.booking) return tableSheet(t);
     if (S.selected) {
       const w = S.data.waiting.find((x) => x.id === S.selected);
       const bid = S.selected;
-      S.selected = null;
-      return act(
-        () => api(`bookings/${bid}/seat`, { method: "POST", body: { table_id: t.id } }).then(() =>
-          toast(`تم إجلاس ${w ? w.name : ""} على ${tname(t)}`, {
-            kind: "ok",
-            ms: 8000,
-            action: { label: "تراجع", run: () => act(() => api(`bookings/${bid}/unseat`, { method: "POST" })) },
-          })
-        )
-      );
+      const go = () => {
+        S.selected = null;
+        return act(() =>
+          api(`bookings/${bid}/seat`, { method: "POST", body: { table_id: t.id } }).then(() =>
+            toast(`تم إجلاس ${w ? w.name : ""} على ${tname(t)}`, {
+              kind: "ok",
+              ms: 8000,
+              action: { label: "تراجع", run: () => act(() => api(`bookings/${bid}/unseat`, { method: "POST" })) },
+            })
+          )
+        );
+      };
+      if (w && mismatch(w.preference, t)) return confirmMismatch(w.name, w.preference, t, go);
+      return go();
     }
     pickSheet(t);
   }

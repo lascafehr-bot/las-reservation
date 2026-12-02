@@ -458,3 +458,6 @@ table.data { width: 100%; border-collapse: collapse; font-size: 0.98rem; }
 .label-input { width: 190px; min-height: 48px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; outline: none; }
 .label-input:focus { border-color: var(--taupe); box-shadow: 0 0 0 4px rgba(165, 134, 112, 0.2); }
 .hint-text { color: var(--muted); font-size: 0.88rem; }
+
+.warn-title { color: var(--warn) !important; }
+.confirm b { color: var(--navy); }
