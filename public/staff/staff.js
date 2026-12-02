@@ -50,11 +50,11 @@
       <button class="rate-btn rate-x" data-action="rate" data-phone="${esc(phone)}" data-value="bad" aria-label="عميل مزعج">✖</button>
     </span>`;
   };
-  // Customers page: full control, including back to normal.
+  // Customers page: change a rating here. "Normal" is simply no rating (like a new customer):
+  // tapping the lit ⭐ or ✖ again removes it.
   const rateEdit = (phone, rating) => `<span class="rate rate-edit" role="group" aria-label="تقييم العميل">
-      <button class="rate-btn ${rating === "good" ? "on-good" : ""}" data-action="rate-set" data-phone="${esc(phone)}" data-value="good" aria-label="عميل مميز" aria-pressed="${rating === "good"}">⭐</button>
-      <button class="rate-btn rate-n ${!rating ? "on-normal" : ""}" data-action="rate-set" data-phone="${esc(phone)}" data-value="" aria-label="عميل عادي" aria-pressed="${!rating}">عادي</button>
-      <button class="rate-btn rate-x ${rating === "bad" ? "on-bad" : ""}" data-action="rate-set" data-phone="${esc(phone)}" data-value="bad" aria-label="عميل مزعج" aria-pressed="${rating === "bad"}">✖</button>
+      <button class="rate-btn ${rating === "good" ? "on-good" : ""}" data-action="rate-set" data-phone="${esc(phone)}" data-value="good" data-current="${esc(rating || "")}" aria-label="عميل مميز" aria-pressed="${rating === "good"}">⭐</button>
+      <button class="rate-btn rate-x ${rating === "bad" ? "on-bad" : ""}" data-action="rate-set" data-phone="${esc(phone)}" data-value="bad" data-current="${esc(rating || "")}" aria-label="عميل مزعج" aria-pressed="${rating === "bad"}">✖</button>
     </span>`;
   const PLACE_FULL = { inside: "داخل المقهى", outside: "خارج المقهى" };
   const mismatch = (pref, table) => pref !== "any" && pref !== table.location;
@@ -535,10 +535,11 @@
         return;
       }
       case "rate-set": {
-        const val = el.dataset.value || null;
+        // Tapping the lit one removes the rating (customer goes back to unrated).
+        const val = el.dataset.value === el.dataset.current ? null : el.dataset.value;
         await act(
           () => api("customers/rate", { method: "POST", body: { phone: el.dataset.phone, rating: val } }),
-          val === null ? "تم إرجاعه إلى عادي" : "تم حفظ التقييم"
+          val === null ? "تمت إزالة التقييم" : "تم حفظ التقييم"
         );
         return loadCustomers();
       }
