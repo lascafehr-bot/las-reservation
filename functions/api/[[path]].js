@@ -79,6 +79,7 @@ async function ticketView(DB, row, s) {
     table_location: row.status === "seated" ? row.table_location : null,
     created_at: row.created_at,
     seated_at: row.seated_at,
+    extra_minutes: row.extra_minutes,
     session_minutes: s.session_minutes,
     warn_minutes: s.warn_minutes,
     now: nowSec(),
@@ -220,7 +221,7 @@ async function staffState(DB) {
     getSettings(DB),
     DB.prepare(
       `SELECT t.id, t.number, t.label, t.location,
-              b.id AS booking_id, b.name, b.phone, b.guests, b.party, b.preference, b.seated_at, b.reminder_at, r.rating
+              b.id AS booking_id, b.name, b.phone, b.guests, b.party, b.preference, b.seated_at, b.reminder_at, b.extra_minutes, r.rating
          FROM cafe_tables t
          LEFT JOIN bookings b ON b.table_id = t.id AND b.status = 'seated'
          LEFT JOIN customer_ratings r ON r.phone = b.phone
@@ -249,7 +250,7 @@ async function staffState(DB) {
       booking: t.booking_id
         ? {
             id: t.booking_id, name: t.name, phone: t.phone, guests: t.guests, party: t.party,
-            preference: t.preference, seated_at: t.seated_at, reminder_at: t.reminder_at, rating: t.rating,
+            preference: t.preference, seated_at: t.seated_at, reminder_at: t.reminder_at, extra_minutes: t.extra_minutes, rating: t.rating,
           }
         : null,
     })),
@@ -326,7 +327,7 @@ async function assertTableActive(DB, tableId) {
 
 async function bookingAction(request, DB, id, action) {
   const now = nowSec();
-  const body = ["seat", "move"].includes(action) ? await readJson(request) : {};
+  const body = ["seat", "move", "extend"].includes(action) ? await readJson(request) : {};
   let res;
   try {
     if (action === "seat" || action === "move") {
@@ -347,8 +348,16 @@ async function bookingAction(request, DB, id, action) {
       ).bind(now, id).run();
     } else if (action === "unseat") {
       res = await DB.prepare(
-        "UPDATE bookings SET status = 'waiting', table_id = NULL, seated_at = NULL, reminder_at = NULL WHERE id = ? AND status = 'seated'"
+        "UPDATE bookings SET status = 'waiting', table_id = NULL, seated_at = NULL, reminder_at = NULL, extra_minutes = 0 WHERE id = ? AND status = 'seated'"
       ).bind(id).run();
+    } else if (action === "extend") {
+      const minutes = Number(body.minutes);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
+        throw new HttpError(400, "مدة التمديد من 1 إلى 120 دقيقة");
+      }
+      res = await DB.prepare(
+        "UPDATE bookings SET extra_minutes = extra_minutes + ?, reminder_at = NULL WHERE id = ? AND status = 'seated' AND extra_minutes + ? <= 240"
+      ).bind(minutes, id, minutes).run();
     } else if (action === "reminder") {
       res = await DB.prepare("UPDATE bookings SET reminder_at = ? WHERE id = ? AND status = 'seated'")
         .bind(now, id).run();
@@ -443,7 +452,9 @@ async function customers(DB, url) {
   const where = ["b.phone != ''"];
   const args = [s.session_minutes * 60];
   const rating = url.searchParams.get("rating");
-  if (rating === "good" || rating === "bad") {
+  if (rating === "none") {
+    where.push("NOT EXISTS (SELECT 1 FROM customer_ratings r WHERE r.phone = b.phone)");
+  } else if (rating === "good" || rating === "bad") {
     where.push("EXISTS (SELECT 1 FROM customer_ratings r WHERE r.phone = b.phone AND r.rating = ?)");
     args.push(rating);
   }
@@ -457,7 +468,7 @@ async function customers(DB, url) {
             COUNT(*) AS total,
             COALESCE(SUM(b.status = 'finished'), 0) AS visits,
             COALESCE(SUM(b.status = 'cancelled'), 0) AS cancelled,
-            COALESCE(SUM(CASE WHEN b.status = 'finished' AND b.seated_at IS NOT NULL AND b.finished_at - b.seated_at > ? THEN 1 ELSE 0 END), 0) AS over_limit,
+            COALESCE(SUM(CASE WHEN b.status = 'finished' AND b.seated_at IS NOT NULL AND b.finished_at - b.seated_at > ? + b.extra_minutes * 60 THEN 1 ELSE 0 END), 0) AS over_limit,
             MAX(b.created_at) AS last_at,
             (SELECT r.rating FROM customer_ratings r WHERE r.phone = b.phone) AS rating
        FROM bookings b WHERE ${where.join(" AND ")}
@@ -491,7 +502,7 @@ async function reports(DB, url) {
   const limit = s.session_minutes * 60;
   const off = TZ_OFFSET;
 
-  const [totals, daily, hourly, party, pref] = await Promise.all([
+  const [totals, daily, hourly, party, pref, rated, overstay] = await Promise.all([
     DB.prepare(
       `SELECT COUNT(*) AS total,
               COALESCE(SUM(status = 'finished'), 0) AS finished,
@@ -500,7 +511,7 @@ async function reports(DB, url) {
               COALESCE(SUM(guests), 0) AS guests,
               AVG(CASE WHEN seated_at IS NOT NULL THEN seated_at - created_at END) AS avg_wait,
               AVG(CASE WHEN status = 'finished' AND seated_at IS NOT NULL THEN finished_at - seated_at END) AS avg_session,
-              COALESCE(SUM(CASE WHEN status = 'finished' AND seated_at IS NOT NULL AND finished_at - seated_at > ? THEN 1 ELSE 0 END), 0) AS over_limit
+              COALESCE(SUM(CASE WHEN status = 'finished' AND seated_at IS NOT NULL AND finished_at - seated_at > ? + extra_minutes * 60 THEN 1 ELSE 0 END), 0) AS over_limit
          FROM bookings WHERE created_at >= ?`
     ).bind(limit, since).first(),
     DB.prepare(
@@ -513,6 +524,19 @@ async function reports(DB, url) {
     ).bind(off, since).all(),
     DB.prepare("SELECT party AS k, COUNT(*) AS total FROM bookings WHERE created_at >= ? GROUP BY party").bind(since).all(),
     DB.prepare("SELECT preference AS k, COUNT(*) AS total FROM bookings WHERE created_at >= ? GROUP BY preference").bind(since).all(),
+    DB.prepare(
+      "SELECT r.rating AS k, COUNT(DISTINCT b.phone) AS total FROM bookings b JOIN customer_ratings r ON r.phone = b.phone WHERE b.created_at >= ? GROUP BY r.rating"
+    ).bind(since).all(),
+    DB.prepare(
+      `SELECT b.phone,
+              (SELECT x.name FROM bookings x WHERE x.phone = b.phone ORDER BY x.created_at DESC, x.id DESC LIMIT 1) AS name,
+              COUNT(*) AS times,
+              (SELECT r.rating FROM customer_ratings r WHERE r.phone = b.phone) AS rating
+         FROM bookings b
+        WHERE b.created_at >= ? AND b.phone != '' AND b.status = 'finished' AND b.seated_at IS NOT NULL
+          AND b.finished_at - b.seated_at > ? + b.extra_minutes * 60
+        GROUP BY b.phone ORDER BY times DESC LIMIT 5`
+    ).bind(since, limit).all(),
   ]);
 
   return json({
@@ -527,5 +551,7 @@ async function reports(DB, url) {
     hourly: hourly.results,
     party: party.results,
     preference: pref.results,
+    rated: rated.results,
+    overstay: overstay.results,
   });
 }

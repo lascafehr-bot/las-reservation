@@ -135,6 +135,34 @@ check("cross-site POST/GET origin handled", r.status === 200 || r.status === 403
 r = await fetch(base + "/api/staff/settings", { method: "PUT", headers: { origin: "https://evil.example", cookie, "content-type": "application/json" }, body: "{}" });
 check("cross-origin write blocked (403)", r.status === 403);
 
+// ----- extend session time -----
+r = await call("POST", "/api/bookings", { ...good, phone: "0504444444", name: "Extender" });
+const et = r.data.token;
+r = await call("GET", "/api/staff/state");
+const ew = r.data.waiting.find((w) => w.phone === "0504444444");
+const freeT = r.data.tables.find((t) => !t.booking);
+r = await call("POST", `/api/staff/bookings/${ew.id}/extend`, { minutes: 10 });
+check("cannot extend a booking that is not seated (409)", r.status === 409);
+await call("POST", `/api/staff/bookings/${ew.id}/seat`, { table_id: freeT.id });
+r = await call("POST", `/api/staff/bookings/${ew.id}/extend`, { minutes: 15 });
+check("extend seated session by 15", r.status === 200);
+r = await call("POST", `/api/staff/bookings/${ew.id}/extend`, { minutes: 5 });
+r = await call("GET", "/api/staff/state");
+check("state shows 20 extra minutes", r.data.tables.find((t) => t.booking && t.booking.id === ew.id).booking.extra_minutes === 20);
+r = await call("GET", `/api/ticket/${et}`);
+check("customer ticket carries extra minutes", r.data.extra_minutes === 20);
+r = await call("POST", `/api/staff/bookings/${ew.id}/extend`, { minutes: 0 });
+check("extend 0 rejected", r.status === 400);
+r = await call("POST", `/api/staff/bookings/${ew.id}/extend`, { minutes: 500 });
+check("extend 500 rejected", r.status === 400);
+r = await call("POST", `/api/staff/bookings/${ew.id}/extend`, { minutes: 120 });
+r = await call("POST", `/api/staff/bookings/${ew.id}/extend`, { minutes: 120 });
+check("total extension capped at 240 (409)", r.status === 409);
+await call("POST", `/api/staff/bookings/${ew.id}/unseat`);
+r = await call("GET", `/api/ticket/${et}`);
+check("unseat resets the extension", r.data.extra_minutes === 0 && r.data.status === "waiting");
+await call("POST", `/api/staff/bookings/${ew.id}/cancel`);
+
 // ----- customer ratings (private to staff) -----
 r = await call("POST", "/api/bookings", { ...good, phone: "0503333333", name: "Rated Guest" });
 const rt = r.data.token;

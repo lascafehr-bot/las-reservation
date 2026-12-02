@@ -40,14 +40,22 @@
   const mins = (sec) => Math.max(0, Math.floor(sec / 60));
   const tname = (t) => (t.label ? t.label : `طاولة ${t.number}`);
   const tshort = (t) => t.label || t.number;
-  // Gold star / black X, small and muted until chosen. Tapping the active one clears it.
-  const rateRow = (phone, rating) =>
-    phone
-      ? `<span class="rate" role="group" aria-label="تقييم العميل">
-          <button class="rate-btn ${rating === "good" ? "on-good" : ""}" data-action="rate" data-phone="${esc(phone)}" data-value="good" data-current="${esc(rating || "")}" aria-label="عميل مميز" aria-pressed="${rating === "good"}">⭐</button>
-          <button class="rate-btn rate-x ${rating === "bad" ? "on-bad" : ""}" data-action="rate" data-phone="${esc(phone)}" data-value="bad" data-current="${esc(rating || "")}" aria-label="عميل مزعج" aria-pressed="${rating === "bad"}">✖</button>
-        </span>`
-      : "";
+  // Waiting list / table window: only an UNRATED customer gets the two small buttons.
+  // Once rated, a quiet marker is shown. Changing it (or back to normal) is done in the Customers page.
+  const rateRow = (phone, rating) => {
+    if (!phone) return "";
+    if (rating) return `<span class="rate-mark rate-done" title="مقيَّم">${rating === "good" ? "⭐" : "✖"}</span>`;
+    return `<span class="rate" role="group" aria-label="تقييم العميل">
+      <button class="rate-btn" data-action="rate" data-phone="${esc(phone)}" data-value="good" aria-label="عميل مميز">⭐</button>
+      <button class="rate-btn rate-x" data-action="rate" data-phone="${esc(phone)}" data-value="bad" aria-label="عميل مزعج">✖</button>
+    </span>`;
+  };
+  // Customers page: full control, including back to normal.
+  const rateEdit = (phone, rating) => `<span class="rate rate-edit" role="group" aria-label="تقييم العميل">
+      <button class="rate-btn ${rating === "good" ? "on-good" : ""}" data-action="rate-set" data-phone="${esc(phone)}" data-value="good" aria-label="عميل مميز" aria-pressed="${rating === "good"}">⭐</button>
+      <button class="rate-btn rate-n ${!rating ? "on-normal" : ""}" data-action="rate-set" data-phone="${esc(phone)}" data-value="" aria-label="عميل عادي" aria-pressed="${!rating}">عادي</button>
+      <button class="rate-btn rate-x ${rating === "bad" ? "on-bad" : ""}" data-action="rate-set" data-phone="${esc(phone)}" data-value="bad" aria-label="عميل مزعج" aria-pressed="${rating === "bad"}">✖</button>
+    </span>`;
   const PLACE_FULL = { inside: "داخل المقهى", outside: "خارج المقهى" };
   const mismatch = (pref, table) => pref !== "any" && pref !== table.location;
 
@@ -287,7 +295,7 @@
     }
     const b = t.booking;
     return `
-      <button class="tbl busy" data-action="table" data-id="${t.id}" data-booking="${b.id}" data-seated="${b.seated_at}" aria-label="${esc(tname(t))} مشغولة" data-name="${esc(tname(t))}">
+      <button class="tbl busy" data-action="table" data-id="${t.id}" data-booking="${b.id}" data-seated="${b.seated_at}" data-extra="${b.extra_minutes || 0}" aria-label="${esc(tname(t))} مشغولة" data-name="${esc(tname(t))}">
         <div class="tbl-top"><span class="tbl-num ${String(tshort(t)).length > 3 ? "long" : ""}">${esc(tshort(t))}</span><span class="tbl-loc">${loc}</span></div>
         <div class="tbl-name">${esc(b.name)}</div>
         <div class="tbl-meta">${b.guests} ${b.guests === 1 ? "شخص" : "أشخاص"} · ${PARTY[b.party] || ""} · منذ ${hm(b.seated_at)}</div>
@@ -318,7 +326,7 @@
 
     $$(".tbl.busy").forEach((card) => {
       const id = Number(card.dataset.booking);
-      const remaining = Number(card.dataset.seated) + total - now;
+      const remaining = Number(card.dataset.seated) + total + Number(card.dataset.extra || 0) * 60 - now;
       const stage = stageFor(remaining, warnMin);
       card.classList.toggle("stage-warn", stage === "warn");
       card.classList.toggle("stage-over", stage === "over");
@@ -326,7 +334,8 @@
       $("[data-tstate]", card).textContent =
         stage === "over" ? "انتهى الوقت" : stage === "warn" ? "قرب الانتهاء" : "الوقت المتبقي";
 
-      const seen = S.stageSeen.get(id) ?? "ok";
+      let seen = S.stageSeen.get(id) ?? "ok";
+      if (RANK[stage] < RANK[seen]) { S.stageSeen.set(id, stage); seen = stage; }
       if (RANK[stage] > RANK[seen]) {
         S.stageSeen.set(id, stage);
         const label = card.dataset.name;
@@ -372,7 +381,7 @@
   function tableSheet(t) {
     const b = t.booking;
     const loc = t.location === "inside" ? "داخل المقهى" : "خارج المقهى";
-    const total = S.data.settings.session_minutes * 60;
+    const total = (S.data.settings.session_minutes + (b.extra_minutes || 0)) * 60;
     const remaining = b.seated_at + total - nowSec();
     const wa = waLink(b, remaining);
     openSheet(
@@ -383,8 +392,21 @@
          <div class="info"><small>الاسم</small><b>${esc(b.name)}</b></div>
          <div class="info"><small>الجوال</small>${b.phone ? `<a href="tel:${esc(b.phone)}" dir="ltr">${esc(b.phone)}</a>` : "<b>-</b>"}</div>
          <div class="info"><small>العدد والنوع</small><b>${b.guests} · ${PARTY[b.party] || ""}</b></div>
-         <div class="info"><small>جلس الساعة</small><b dir="ltr">${hm(b.seated_at)}</b>${b.reminder_at ? `<small>تم التنبيه ${hm(b.reminder_at)}</small>` : ""}</div>
+         <div class="info"><small>جلس الساعة</small><b dir="ltr">${hm(b.seated_at)}</b>${b.reminder_at ? `<small>تم التنبيه ${hm(b.reminder_at)}</small>` : ""}${b.extra_minutes ? `<small>تم التمديد ${b.extra_minutes} د</small>` : ""}</div>
          ${b.phone && S.showRatings ? `<div class="info"><small>تقييم العميل</small>${rateRow(b.phone, b.rating)}</div>` : ""}
+       </div>
+       <div class="extend">
+         <div class="extend-title">تمديد الوقت <small>(بالدقائق)</small></div>
+         <div class="extend-row">
+           <div class="stepper"><button type="button" data-action="ext-step" data-d="-1" aria-label="إنقاص">−</button><output id="extVal">1</output><button type="button" data-action="ext-step" data-d="1" aria-label="زيادة">+</button></div>
+           <button class="btn btn-primary" data-action="extend" data-id="${b.id}">تمديد</button>
+         </div>
+         <div class="chips">
+           <button type="button" class="chip-q" data-action="ext-set" data-v="5">5</button>
+           <button type="button" class="chip-q" data-action="ext-set" data-v="10">10</button>
+           <button type="button" class="chip-q" data-action="ext-set" data-v="15">15</button>
+           <button type="button" class="chip-q" data-action="ext-set" data-v="30">30</button>
+         </div>
        </div>
        <div class="actions">
          ${wa
@@ -405,7 +427,7 @@
     const box = $("#sheetTimer");
     if (!t || !t.booking || !box) return;
     const s = S.data.settings;
-    const remaining = t.booking.seated_at + s.session_minutes * 60 - nowSec();
+    const remaining = t.booking.seated_at + (s.session_minutes + (t.booking.extra_minutes || 0)) * 60 - nowSec();
     const stage = stageFor(remaining, s.warn_minutes);
     box.className = `sheet-timer ${stage === "ok" ? "" : "stage-" + stage}`;
     $(".t", box).textContent = remaining > 0 ? mmss(remaining) : `+${mmss(-remaining)}`;
@@ -502,8 +524,7 @@
         if (S.view === "board") renderBoard();
         return;
       case "rate": {
-        const cur = el.dataset.current || "";
-        const val = el.dataset.value === cur ? null : el.dataset.value;
+        const val = el.dataset.value;
         const sheetTable = S.sheet && S.sheet.type === "table" ? S.sheet.tableId : null;
         await act(() => api("customers/rate", { method: "POST", body: { phone: el.dataset.phone, rating: val } }));
         if (sheetTable) {
@@ -511,6 +532,32 @@
           if (t && t.booking) tableSheet(t);
         }
         if (S.view === "customers") loadCustomers();
+        return;
+      }
+      case "rate-set": {
+        const val = el.dataset.value || null;
+        await act(
+          () => api("customers/rate", { method: "POST", body: { phone: el.dataset.phone, rating: val } }),
+          val === null ? "تم إرجاعه إلى عادي" : "تم حفظ التقييم"
+        );
+        return loadCustomers();
+      }
+      case "ext-step": {
+        const out = $("#extVal");
+        out.textContent = String(Math.min(120, Math.max(1, Number(out.textContent) + Number(el.dataset.d))));
+        return;
+      }
+      case "ext-set":
+        $("#extVal").textContent = el.dataset.v;
+        return;
+      case "extend": {
+        const minutes = Number($("#extVal").textContent);
+        const tid = S.sheet && S.sheet.type === "table" ? S.sheet.tableId : null;
+        await act(() => api(`bookings/${id}/extend`, { method: "POST", body: { minutes } }), `تم تمديد الجلسة ${minutes} دقيقة`);
+        if (tid) {
+          const t = S.data.tables.find((x) => x.id === tid);
+          if (t && t.booking) tableSheet(t);
+        }
         return;
       }
       case "cust-rating":
@@ -705,7 +752,7 @@
           const stay = b.seated_at && b.finished_at ? `${mins(b.finished_at - b.seated_at)} د` : b.status === "seated" ? `${mins(d.now - b.seated_at)} د` : "-";
           return `<tr>
             <td class="num">${b.id}</td>
-            <td><b>${esc(b.name)}</b></td>
+            <td><b>${esc(b.name)}</b>${S.showRatings && b.rating ? (b.rating === "good" ? " ⭐" : " ✖") : ""}</td>
             <td>${b.phone ? `<a href="tel:${esc(b.phone)}" dir="ltr">${esc(b.phone)}</a>` : "-"}</td>
             <td class="num">${b.guests}</td>
             <td>${PARTY[b.party] || ""}</td>
@@ -762,6 +809,7 @@
           .join("");
       };
       const dash = (v, unit) => (v == null ? "-" : `${v} ${unit}`);
+      const rn = (k) => (d.rated.find((x) => x.k === k) || {}).total || 0;
       $("#reportBody").innerHTML = `
         <div class="kpis">
           <div class="kpi"><small>إجمالي الحجوزات</small><b>${t.total}</b><span>${t.guests} ضيف</span></div>
@@ -770,6 +818,8 @@
           <div class="kpi"><small>متوسط الانتظار</small><b>${t.avg_wait ?? "-"}</b><span>${t.avg_wait == null ? "" : "دقيقة"}</span></div>
           <div class="kpi"><small>متوسط مدة الجلوس</small><b>${t.avg_session ?? "-"}</b><span>${t.avg_session == null ? "" : "دقيقة"}</span></div>
           <div class="kpi ${t.over_limit ? "is-alert" : ""}"><small>جلسات تجاوزت ${d.session_minutes} دقيقة</small><b>${t.over_limit}</b></div>
+          <div class="kpi"><small>عملاء ⭐ في الفترة</small><b>${rn("good")}</b></div>
+          <div class="kpi"><small>عملاء ✖ في الفترة</small><b>${rn("bad")}</b></div>
         </div>
         <div class="charts">
           <div class="card"><h3>الحجوزات حسب اليوم</h3><p>آخر ${d.days === 1 ? "يوم" : d.days + " يوماً"}</p>
@@ -780,6 +830,7 @@
           </div>
           <div class="card"><h3>عوائل وشباب</h3><p>&nbsp;</p><div class="split">${split(d.party, PARTY)}</div></div>
           <div class="card"><h3>الموقع المفضّل</h3><p>&nbsp;</p><div class="split">${split(d.preference, PLACE)}</div></div>
+          <div class="card"><h3>الأكثر تجاوزاً للوقت</h3><p>عدد المرات في الفترة</p>${d.overstay.length ? d.overstay.map((o) => `<div class="ov-row"><span>${esc(o.name)} ${o.rating === "good" ? "⭐" : o.rating === "bad" ? "✖" : ""}</span><b>${o.times}</b></div>`).join("") : `<p class="empty">لا توجد جلسات تجاوزت الوقت.</p>`}</div>
         </div>`;
     } catch (e) {
       toast(e.message, { kind: "error" });
@@ -883,7 +934,7 @@
             <td class="num">${c.cancelled}</td>
             <td class="num">${c.over_limit ? `<span class="badge badge-cancelled">${c.over_limit}</span>` : 0}</td>
             <td class="num" dir="ltr">${dayFmt.format(new Date(c.last_at * 1000))} ${hm(c.last_at)}</td>
-            <td>${rateRow(c.phone, c.rating)}</td>
+            <td>${rateEdit(c.phone, c.rating)}</td>
           </tr>`
         )
         .join("");

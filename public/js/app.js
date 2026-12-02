@@ -199,7 +199,7 @@ function fmt(sec) {
 
 function stageOf(t) {
   if (t.status !== "seated") return t.status;
-  const remaining = t.seated_at + t.session_minutes * 60 - serverNow();
+  const remaining = t.seated_at + (t.session_minutes + (t.extra_minutes || 0)) * 60 - serverNow();
   if (remaining <= 0) return "over";
   if (remaining <= t.warn_minutes * 60) return "warn";
   return "seated";
@@ -221,8 +221,9 @@ function renderStatus() {
   if (!current) return;
   const t = current;
   const stage = stageOf(t);
-  const remaining = t.status === "seated" ? t.seated_at + t.session_minutes * 60 - serverNow() : 0;
-  const total = t.session_minutes * 60;
+  const sessionMin = t.session_minutes + (t.extra_minutes || 0);
+  const remaining = t.status === "seated" ? t.seated_at + sessionMin * 60 - serverNow() : 0;
+  const total = sessionMin * 60;
   const pct = t.status === "seated" ? Math.max(0, Math.min(100, (remaining / total) * 100)) : 0;
   const where = t.table_location === "inside" ? "داخل المقهى" : t.table_location === "outside" ? "خارج المقهى" : "";
 
@@ -253,7 +254,8 @@ function renderStatus() {
       <p class="table-no"><span>طاولة</span> <b>${escapeHtml(t.table_label || t.table_number)}</b>${where ? ` <em>${where}</em>` : ""}</p>
       <p class="countdown" aria-live="off">${stage === "over" ? "00:00" : fmt(remaining)}</p>
       <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
-      <p class="status-note">${note}</p>`;
+      <p class="status-note">${note}</p>
+      ${t.extra_minutes ? `<p class="status-note">تم تمديد جلستك ${t.extra_minutes} دقيقة.</p>` : ""}`;
   } else if (stage === "finished") {
     html = `
       <p class="eyebrow">LAS CAFE</p>
