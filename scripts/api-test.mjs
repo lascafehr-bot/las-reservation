@@ -135,6 +135,30 @@ check("cross-site POST/GET origin handled", r.status === 200 || r.status === 403
 r = await fetch(base + "/api/staff/settings", { method: "PUT", headers: { origin: "https://evil.example", cookie, "content-type": "application/json" }, body: "{}" });
 check("cross-origin write blocked (403)", r.status === 403);
 
+// ----- customer ratings (private to staff) -----
+r = await call("POST", "/api/bookings", { ...good, phone: "0503333333", name: "Rated Guest" });
+const rt = r.data.token;
+r = await call("POST", "/api/staff/customers/rate", { phone: "0503333333", rating: "bad" });
+check("rate customer bad", r.status === 200);
+r = await call("GET", "/api/staff/state");
+check("waiting card carries the rating", r.data.waiting.some((w) => w.phone === "0503333333" && w.rating === "bad"));
+r = await call("GET", `/api/ticket/${rt}`);
+check("customer ticket never exposes the rating", r.status === 200 && !JSON.stringify(r.data).includes("rating"));
+r = await call("GET", "/api/staff/customers?rating=bad");
+check("customers filter by rating", r.data.customers.length === 1 && r.data.customers[0].rating === "bad");
+r = await call("GET", "/api/staff/customers?rating=good");
+check("no good-rated customers yet", r.data.customers.length === 0);
+r = await call("POST", "/api/staff/customers/rate", { phone: "0503333333", rating: "good" });
+r = await call("GET", "/api/staff/customers?rating=good");
+check("change rating to good", r.data.customers.length === 1);
+r = await call("POST", "/api/staff/customers/rate", { phone: "0503333333", rating: "meh" });
+check("invalid rating rejected", r.status === 400);
+r = await call("POST", "/api/staff/customers/rate", { phone: "123", rating: "good" });
+check("invalid phone rejected", r.status === 400);
+r = await call("POST", "/api/staff/customers/rate", { phone: "0503333333", rating: null });
+r = await call("GET", "/api/staff/customers?q=0503333333");
+check("clear rating", r.data.customers[0].rating == null);
+
 r = await call("POST", "/api/staff/logout");
 r = await call("GET", "/api/staff/state", null, { auth: false });
 check("logged out", r.status === 401);

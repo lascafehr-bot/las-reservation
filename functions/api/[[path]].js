@@ -175,7 +175,8 @@ async function staffAuthed(request, DB, path) {
   if (a === "me" && m === "GET") return json({ ok: true });
   if (a === "state" && m === "GET") return staffState(DB);
   if (a === "reports" && m === "GET") return reports(DB, new URL(request.url));
-  if (a === "customers" && m === "GET") return customers(DB, new URL(request.url));
+  if (a === "customers" && b === "rate" && m === "POST") return rateCustomer(request, DB);
+  if (a === "customers" && !b && m === "GET") return customers(DB, new URL(request.url));
 
   if (a === "bookings") {
     if (!b && m === "GET") return listBookings(DB, new URL(request.url));
@@ -219,14 +220,16 @@ async function staffState(DB) {
     getSettings(DB),
     DB.prepare(
       `SELECT t.id, t.number, t.label, t.location,
-              b.id AS booking_id, b.name, b.phone, b.guests, b.party, b.preference, b.seated_at, b.reminder_at
+              b.id AS booking_id, b.name, b.phone, b.guests, b.party, b.preference, b.seated_at, b.reminder_at, r.rating
          FROM cafe_tables t
          LEFT JOIN bookings b ON b.table_id = t.id AND b.status = 'seated'
+         LEFT JOIN customer_ratings r ON r.phone = b.phone
         WHERE t.active = 1 ORDER BY t.number`
     ).all(),
     DB.prepare(
-      `SELECT id, name, phone, guests, party, preference, created_at, source
-         FROM bookings WHERE status = 'waiting' ORDER BY created_at, id`
+      `SELECT b.id, b.name, b.phone, b.guests, b.party, b.preference, b.created_at, b.source, r.rating
+         FROM bookings b LEFT JOIN customer_ratings r ON r.phone = b.phone
+        WHERE b.status = 'waiting' ORDER BY b.created_at, b.id`
     ).all(),
   ]);
   return json({
@@ -246,7 +249,7 @@ async function staffState(DB) {
       booking: t.booking_id
         ? {
             id: t.booking_id, name: t.name, phone: t.phone, guests: t.guests, party: t.party,
-            preference: t.preference, seated_at: t.seated_at, reminder_at: t.reminder_at,
+            preference: t.preference, seated_at: t.seated_at, reminder_at: t.reminder_at, rating: t.rating,
           }
         : null,
     })),
@@ -276,8 +279,9 @@ async function listBookings(DB, url) {
   }
   const rows = await DB.prepare(
     `SELECT b.id, b.name, b.phone, b.guests, b.party, b.preference, b.status, b.source,
-            b.created_at, b.seated_at, b.finished_at, b.cancelled_at, t.number AS table_number, t.label AS table_label
+            b.created_at, b.seated_at, b.finished_at, b.cancelled_at, t.number AS table_number, t.label AS table_label, r.rating
        FROM bookings b LEFT JOIN cafe_tables t ON t.id = b.table_id
+       LEFT JOIN customer_ratings r ON r.phone = b.phone
       WHERE ${where.join(" AND ")} ORDER BY b.created_at DESC, b.id DESC LIMIT 500`
   ).bind(...args).all();
   return json({ now: nowSec(), bookings: rows.results });
@@ -438,6 +442,11 @@ async function customers(DB, url) {
   const s = await getSettings(DB);
   const where = ["b.phone != ''"];
   const args = [s.session_minutes * 60];
+  const rating = url.searchParams.get("rating");
+  if (rating === "good" || rating === "bad") {
+    where.push("EXISTS (SELECT 1 FROM customer_ratings r WHERE r.phone = b.phone AND r.rating = ?)");
+    args.push(rating);
+  }
   if (text) {
     where.push("(b.phone LIKE ? OR b.name LIKE ?)");
     args.push(`%${text}%`, `%${text}%`);
@@ -449,11 +458,28 @@ async function customers(DB, url) {
             COALESCE(SUM(b.status = 'finished'), 0) AS visits,
             COALESCE(SUM(b.status = 'cancelled'), 0) AS cancelled,
             COALESCE(SUM(CASE WHEN b.status = 'finished' AND b.seated_at IS NOT NULL AND b.finished_at - b.seated_at > ? THEN 1 ELSE 0 END), 0) AS over_limit,
-            MAX(b.created_at) AS last_at
+            MAX(b.created_at) AS last_at,
+            (SELECT r.rating FROM customer_ratings r WHERE r.phone = b.phone) AS rating
        FROM bookings b WHERE ${where.join(" AND ")}
       GROUP BY b.phone ORDER BY last_at DESC LIMIT 300`
   ).bind(...args).all();
   return json({ now: nowSec(), customers: rows.results });
+}
+
+async function rateCustomer(request, DB) {
+  const body = await readJson(request);
+  const phone = normalizePhone(body.phone);
+  if (!phone) throw new HttpError(400, "رقم الجوال غير صحيح");
+  if (body.rating === null || body.rating === "") {
+    await DB.prepare("DELETE FROM customer_ratings WHERE phone = ?").bind(phone).run();
+  } else if (body.rating === "good" || body.rating === "bad") {
+    await DB.prepare(
+      "INSERT INTO customer_ratings (phone, rating, updated_at) VALUES (?, ?, ?) ON CONFLICT(phone) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at"
+    ).bind(phone, body.rating, nowSec()).run();
+  } else {
+    throw new HttpError(400, "تقييم غير صالح");
+  }
+  return json({ ok: true });
 }
 
 // ----------------------------------------------------------------- reports

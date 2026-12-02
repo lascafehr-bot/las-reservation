@@ -54,6 +54,7 @@
       <div class="topbar-tools">
         <button id="acceptBtn" class="chip chip-btn" data-action="toggle-accepting" aria-live="polite"></button>
         <button id="soundBtn" class="chip chip-btn" data-action="toggle-sound"></button>
+        <button id="ratingBtn" class="chip chip-btn" data-action="toggle-ratings"></button>
         <span id="clock" class="clock" dir="ltr"></span>
       </div>
     </header>
@@ -118,12 +119,17 @@
 
       <section id="view-customers" class="view" hidden>
         <div class="toolbar">
+          <div class="seg" id="custRatingSeg" role="group" aria-label="التقييم">
+            <button data-action="cust-rating" data-value="" class="is-active">الكل</button>
+            <button data-action="cust-rating" data-value="good">⭐ مميزون</button>
+            <button data-action="cust-rating" data-value="bad">✖ مزعجون</button>
+          </div>
           <input id="custSearch" class="search" type="search" placeholder="بحث بالاسم أو الجوال" aria-label="بحث" />
           <span class="hint-text">كل عميل مرة واحدة حسب رقم جواله. تُحذف البيانات القديمة حسب مدة الحفظ في الإعدادات.</span>
         </div>
         <div class="table-wrap">
           <table class="data">
-            <thead><tr><th>الاسم</th><th>الجوال</th><th>عدد الحجوزات</th><th>زيارات مكتملة</th><th>ملغية</th><th>تجاوز الوقت</th><th>آخر حجز</th></tr></thead>
+            <thead><tr><th>الاسم</th><th>الجوال</th><th>عدد الحجوزات</th><th>زيارات مكتملة</th><th>ملغية</th><th>تجاوز الوقت</th><th>آخر حجز</th><th>التقييم</th></tr></thead>
             <tbody id="customersBody"></tbody>
           </table>
           <p id="custEmpty" class="empty" hidden>لا يوجد عملاء بعد.</p>

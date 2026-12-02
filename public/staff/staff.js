@@ -16,6 +16,8 @@
     selected: null, // waiting booking id picked for seating
     move: null, // booking being moved to another table
     sound: localStorage.getItem("las_sound") !== "0",
+    showRatings: localStorage.getItem("las_ratings") !== "0",
+    custRating: "",
     sig: "",
     knownWaiting: null,
     stageSeen: new Map(), // booking id -> highest stage alerted
@@ -38,6 +40,14 @@
   const mins = (sec) => Math.max(0, Math.floor(sec / 60));
   const tname = (t) => (t.label ? t.label : `طاولة ${t.number}`);
   const tshort = (t) => t.label || t.number;
+  // Gold star / black X, small and muted until chosen. Tapping the active one clears it.
+  const rateRow = (phone, rating) =>
+    phone
+      ? `<span class="rate" role="group" aria-label="تقييم العميل">
+          <button class="rate-btn ${rating === "good" ? "on-good" : ""}" data-action="rate" data-phone="${esc(phone)}" data-value="good" data-current="${esc(rating || "")}" aria-label="عميل مميز" aria-pressed="${rating === "good"}">⭐</button>
+          <button class="rate-btn rate-x ${rating === "bad" ? "on-bad" : ""}" data-action="rate" data-phone="${esc(phone)}" data-value="bad" data-current="${esc(rating || "")}" aria-label="عميل مزعج" aria-pressed="${rating === "bad"}">✖</button>
+        </span>`
+      : "";
   const PLACE_FULL = { inside: "داخل المقهى", outside: "خارج المقهى" };
   const mismatch = (pref, table) => pref !== "any" && pref !== table.location;
 
@@ -125,6 +135,7 @@
     acc.textContent = on ? "الحجز: مفتوح" : "الحجز: متوقف";
     const snd = $("#soundBtn");
     snd.textContent = S.sound ? "الصوت: يعمل" : "الصوت: مغلق";
+    $("#ratingBtn").textContent = S.showRatings ? "التقييم: ظاهر" : "التقييم: مخفي";
   }
 
   /* ---------------- login ---------------- */
@@ -239,7 +250,7 @@
         <div class="tables-grid">${list.map((t) => tableCard(t, picking)).join("")}</div>
       </section>`;
     };
-    $("#tablesGrid").innerHTML = zone("inside", "داخل المقهى") + zone("outside", "خارج المقهى");
+    $("#tablesGrid").innerHTML = zone("outside", "خارج المقهى") + zone("inside", "داخل المقهى");
   }
 
   const bookingOnTables = (id) => (S.data?.tables.find((t) => t.booking && t.booking.id === id) || {}).booking;
@@ -261,6 +272,7 @@
           ${w.phone ? `<a class="btn btn-secondary" href="tel:${esc(w.phone)}" data-action="noop">اتصال</a>` : ""}
           <button class="btn btn-danger" data-action="wcancel" data-id="${w.id}">إلغاء</button>
         </div>
+        ${w.phone && S.showRatings ? `<div class="wrate">${rateRow(w.phone, w.rating)}</div>` : ""}
       </div>`;
   }
 
@@ -372,6 +384,7 @@
          <div class="info"><small>الجوال</small>${b.phone ? `<a href="tel:${esc(b.phone)}" dir="ltr">${esc(b.phone)}</a>` : "<b>-</b>"}</div>
          <div class="info"><small>العدد والنوع</small><b>${b.guests} · ${PARTY[b.party] || ""}</b></div>
          <div class="info"><small>جلس الساعة</small><b dir="ltr">${hm(b.seated_at)}</b>${b.reminder_at ? `<small>تم التنبيه ${hm(b.reminder_at)}</small>` : ""}</div>
+         ${b.phone && S.showRatings ? `<div class="info"><small>تقييم العميل</small>${rateRow(b.phone, b.rating)}</div>` : ""}
        </div>
        <div class="actions">
          ${wa
@@ -409,7 +422,7 @@
              .map(
                (w, i) => `<button class="pick" data-action="seat-here" data-id="${w.id}" data-table="${table.id}">
                  <span class="wnum">${i + 1}</span>
-                 <span><span class="wname">${esc(w.name)}</span><span class="wmeta"><span class="tag">${w.guests} ${w.guests === 1 ? "شخص" : "أشخاص"}</span> <span class="tag">${PARTY[w.party] || ""}</span> <span class="tag tag-taupe">${PLACE[w.preference] || ""}</span></span></span>
+                 <span><span class="wname">${esc(w.name)}</span><span class="wmeta"><span class="tag">${w.guests} ${w.guests === 1 ? "شخص" : "أشخاص"}</span> <span class="tag">${PARTY[w.party] || ""}</span> <span class="tag tag-taupe">${PLACE[w.preference] || ""}</span>${S.showRatings && w.rating ? ` <span class="rate-mark">${w.rating === "good" ? "⭐" : "✖"}</span>` : ""}</span></span>
                  <span class="wtime" dir="ltr">${mins(nowSec() - w.created_at)} د</span>
                </button>`
              )
@@ -481,6 +494,29 @@
       case "nav": return setView(el.dataset.view);
       case "close-sheet": return closeSheet();
       case "clear-mode": S.selected = null; S.move = null; S.sig = ""; return renderBoard();
+      case "toggle-ratings":
+        S.showRatings = !S.showRatings;
+        localStorage.setItem("las_ratings", S.showRatings ? "1" : "0");
+        S.sig = "";
+        renderTools();
+        if (S.view === "board") renderBoard();
+        return;
+      case "rate": {
+        const cur = el.dataset.current || "";
+        const val = el.dataset.value === cur ? null : el.dataset.value;
+        const sheetTable = S.sheet && S.sheet.type === "table" ? S.sheet.tableId : null;
+        await act(() => api("customers/rate", { method: "POST", body: { phone: el.dataset.phone, rating: val } }));
+        if (sheetTable) {
+          const t = S.data.tables.find((x) => x.id === sheetTable);
+          if (t && t.booking) tableSheet(t);
+        }
+        if (S.view === "customers") loadCustomers();
+        return;
+      }
+      case "cust-rating":
+        S.custRating = el.dataset.value;
+        [...document.querySelectorAll("#custRatingSeg button")].forEach((b) => b.classList.toggle("is-active", b === el));
+        return loadCustomers();
       case "toggle-sound":
         S.sound = !S.sound;
         localStorage.setItem("las_sound", S.sound ? "1" : "0");
@@ -835,7 +871,7 @@
 
   async function loadCustomers() {
     try {
-      const d = await api(`customers?q=${encodeURIComponent($("#custSearch").value.trim())}`);
+      const d = await api(`customers?q=${encodeURIComponent($("#custSearch").value.trim())}&rating=${S.custRating}`);
       $("#custEmpty").hidden = d.customers.length > 0;
       $("#customersBody").innerHTML = d.customers
         .map(
@@ -847,6 +883,7 @@
             <td class="num">${c.cancelled}</td>
             <td class="num">${c.over_limit ? `<span class="badge badge-cancelled">${c.over_limit}</span>` : 0}</td>
             <td class="num" dir="ltr">${dayFmt.format(new Date(c.last_at * 1000))} ${hm(c.last_at)}</td>
+            <td>${rateRow(c.phone, c.rating)}</td>
           </tr>`
         )
         .join("");
