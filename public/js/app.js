@@ -232,8 +232,6 @@ function renderStatus() {
     html = `
       <p class="eyebrow">LAS CAFE</p>
       <h2>أنت في قائمة الانتظار</h2>
-      <p class="big-number" aria-label="رقمك في الانتظار">${t.position}</p>
-      <p class="status-sub">${t.ahead === 0 ? "أنت التالي! جهّز نفسك." : `قبلك ${t.ahead} ${t.ahead === 1 ? "ضيف" : "ضيوف"} في الانتظار`}</p>
       <p class="status-note">سنُحدّث هذه الصفحة تلقائياً عندما تُجهَّز طاولتك.<span class="en-line" dir="ltr">You are in the queue. This page updates by itself.</span></p>`;
   } else if (stage === "seated" || stage === "warn" || stage === "over") {
     const title =
@@ -407,16 +405,13 @@ newBtn.addEventListener("click", () => {
   resetToForm();
 });
 
-/* ---------- queue note / paused ---------- */
+/* ---------- paused notice ---------- */
 
 async function loadPublicInfo() {
   try {
     const res = await fetch("/api/public", { cache: "no-store" });
     if (!res.ok) return;
     const info = await res.json();
-    const note = document.getElementById("queueNote");
-    note.hidden = !info.waiting;
-    note.textContent = info.waiting ? `ينتظر الآن ${info.waiting} ${info.waiting === 1 ? "ضيف" : "ضيوف"}` : "";
     document.getElementById("paused").hidden = info.accepting;
     submitBtn.disabled = !info.accepting;
     document.getElementById("rulesMinutes").textContent = info.session_minutes;

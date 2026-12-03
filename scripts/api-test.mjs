@@ -25,7 +25,7 @@ function check(name, cond, extra = "") {
 const good = { name: "عبدالله", phone: "0551234567", guests: 2, party: "families", preference: "outside" };
 
 let r = await call("GET", "/api/public");
-check("public info", r.status === 200 && r.data.accepting === true);
+check("public info hides the queue size", r.status === 200 && r.data.accepting === true && !("waiting" in r.data));
 
 r = await call("POST", "/api/bookings", { ...good, name: "" });
 check("rejects empty name", r.status === 400);
@@ -39,17 +39,17 @@ r = await call("POST", "/api/bookings", { ...good, website: "spam" });
 check("honeypot blocked", r.status === 400);
 
 r = await call("POST", "/api/bookings", { ...good, name: "<b>Ali</b>", phone: "٠٥٥١٢٣٤٥٦٧" });
-check("creates booking (Arabic digits, html stripped)", r.status === 201 && r.data.token && r.data.ticket.position === 1 && r.data.ticket.name === "bAli/b", JSON.stringify(r.data));
+check("creates booking (Arabic digits, html stripped)", r.status === 201 && r.data.token && !("position" in r.data.ticket) && !("ahead" in r.data.ticket) && r.data.ticket.name === "bAli/b", JSON.stringify(r.data));
 const t1 = r.data.token;
 r = await call("POST", "/api/bookings", good);
 check("duplicate phone rejected", r.status === 409);
 
 r = await call("POST", "/api/bookings", { ...good, phone: "966555111222", name: "Sara" });
-check("second booking, +966 phone normalised", r.status === 201 && r.data.ticket.position === 2);
+check("second booking, +966 phone normalised", r.status === 201);
 const t2 = r.data.token;
 
 r = await call("GET", `/api/ticket/${t1}`);
-check("ticket status waiting", r.status === 200 && r.data.status === "waiting" && r.data.ahead === 0);
+check("ticket status waiting", r.status === 200 && r.data.status === "waiting" && !("ahead" in r.data) && !("position" in r.data));
 r = await call("GET", "/api/ticket/nope");
 check("unknown ticket 404", r.status === 404);
 
@@ -76,7 +76,7 @@ check("cannot re-seat a seated booking (409)", r.status === 409);
 r = await call("GET", `/api/ticket/${t1}`);
 check("ticket shows table + seated", r.data.status === "seated" && r.data.table_number === tb1.number && r.data.seated_at > 0);
 r = await call("GET", `/api/ticket/${t2}`);
-check("guest 2 now first in line", r.data.status === "waiting" && r.data.position === 1);
+check("guest 2 still waiting", r.data.status === "waiting");
 
 r = await call("POST", `/api/staff/bookings/${w1.id}/reminder`);
 check("reminder recorded", r.status === 200);
@@ -110,6 +110,9 @@ check("table list has 11", r.data.tables.length === 11);
 const last = r.data.tables.at(-1);
 r = await call("PATCH", `/api/staff/tables/${last.id}`, { location: "inside", active: false });
 check("edit new table", r.status === 200);
+r = await call("PATCH", `/api/staff/tables/${last.id}`, { label: "  sofas   <b> " });
+r = await call("GET", "/api/staff/tables");
+check("table name keeps the letter s", r.data.tables.find((t) => t.id === last.id).label === "sofas b");
 
 r = await call("PUT", "/api/staff/settings", { session_minutes: 45, warn_minutes: 5 });
 check("save settings", r.status === 200 && r.data.session_minutes === 45);

@@ -45,9 +45,9 @@ async function route(request, env, path) {
 // ------------------------------------------------------------------ public
 
 async function publicInfo(DB) {
+  // The size of the queue is deliberately not exposed to customers.
   const s = await getSettings(DB);
-  const w = await DB.prepare("SELECT COUNT(*) AS c FROM bookings WHERE status = 'waiting'").first();
-  return json({ accepting: s.accepting, waiting: w?.c ?? 0, session_minutes: s.session_minutes });
+  return json({ accepting: s.accepting, session_minutes: s.session_minutes });
 }
 
 const ticketRow = (DB, token) =>
@@ -57,14 +57,8 @@ const ticketRow = (DB, token) =>
       WHERE b.token = ?`
   ).bind(token).first();
 
-async function ticketView(DB, row, s) {
-  let ahead = 0;
-  if (row.status === "waiting") {
-    const r = await DB.prepare(
-      "SELECT COUNT(*) AS c FROM bookings WHERE status = 'waiting' AND (created_at < ? OR (created_at = ? AND id < ?))"
-    ).bind(row.created_at, row.created_at, row.id).first();
-    ahead = r?.c ?? 0;
-  }
+function ticketView(row, s) {
+  // No queue position here: customers must not see how many are in front of them.
   return {
     code: row.id,
     name: row.name,
@@ -72,8 +66,6 @@ async function ticketView(DB, row, s) {
     party: row.party,
     preference: row.preference,
     status: row.status,
-    ahead,
-    position: ahead + 1,
     table_number: row.status === "seated" ? row.table_number : null,
     table_label: row.status === "seated" ? row.table_label : null,
     table_location: row.status === "seated" ? row.table_location : null,
@@ -123,13 +115,13 @@ async function createBooking(request, env) {
   if (Math.random() < 0.05) await purge(DB, s);
 
   const row = await ticketRow(DB, token);
-  return json({ token, ticket: await ticketView(DB, row, s) }, 201);
+  return json({ token, ticket: ticketView(row, s) }, 201);
 }
 
 async function ticketGet(DB, token) {
   const row = await ticketRow(DB, token);
   if (!row) throw new HttpError(404, "الحجز غير موجود");
-  return json(await ticketView(DB, row, await getSettings(DB)));
+  return json(ticketView(row, await getSettings(DB)));
 }
 
 async function ticketCancel(DB, token) {
@@ -416,7 +408,7 @@ async function updateTable(request, DB, id) {
     args.push(body.active ? 1 : 0);
   }
   if ("label" in body) {
-    const label = String(body.label ?? "").replace(/[ -<>]/g, "").replace(/s+/g, " ").trim();
+    const label = String(body.label ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim();
     if (label.length > 12) throw new HttpError(400, "اسم الطاولة حتى 12 حرفاً");
     sets.push("label = ?");
     args.push(label || null);
